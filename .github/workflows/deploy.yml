@@ -19,9 +19,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
-    defaults:
-      run:
-        working-directory: project-bolt-sb1-nzuvccp/project
+    outputs:
+      dist_path: ${{ steps.build.outputs.dist_path }}
 
     steps:
       - name: Checkout repository
@@ -32,11 +31,29 @@ jobs:
         with:
           node-version: 20
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Install dependencies and build
+        id: build
+        shell: bash
+        run: |
+          PROJECT_FILE=$(find . -type f -name package.json \
+            -not -path '*/node_modules/*' | head -n 1)
 
-      - name: Build application
-        run: npm run build
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: package.json not found"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PROJECT_FILE")
+
+          echo "Project directory: $PROJECT_DIR"
+
+          cd "$PROJECT_DIR"
+
+          npm ci
+
+          npm run build
+
+          echo "dist_path=$PROJECT_DIR/dist" >> "$GITHUB_OUTPUT"
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
@@ -47,7 +64,7 @@ jobs:
       - name: Upload build files
         uses: actions/upload-pages-artifact@v3
         with:
-          path: project-bolt-sb1-nzuvccp/project/dist
+          path: ${{ github.workspace }}/${{ steps.build.outputs.dist_path }}
 
   deploy:
     needs: build
